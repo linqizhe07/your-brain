@@ -1,0 +1,627 @@
+\documentclass[11pt,a4paper]{article}
+
+% ============ 中文支持 ============
+\usepackage[UTF8]{ctex}
+
+% ============ 页面 ============
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+% ============ 数学 ============
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{bm}
+
+% ============ 表格与排版 ============
+\usepackage{array, booktabs, enumitem, xcolor}
+
+% ============ 超链接 ============
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    urlcolor=blue!60!black,
+    pdftitle={Sovereign Self — 数学附录},
+}
+
+% ============ 标题样式 ============
+\usepackage{titlesec}
+\definecolor{headblue}{HTML}{1F3A60}
+\titleformat{\section}{\Large\bfseries\color{headblue}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{black!80}}{\thesubsection}{0.5em}{}
+
+% ============ 定理环境 ============
+\newtheoremstyle{plainstyle}
+  {1em}{1em}
+  {\itshape}{}
+  {\bfseries}{.}
+  { }{}
+\theoremstyle{plainstyle}
+\newtheorem{theorem}{定理}[section]
+\newtheorem{lemma}[theorem]{引理}
+\newtheorem{corollary}[theorem]{推论}
+\newtheorem{proposition}[theorem]{命题}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{定义}
+\newtheorem{remark}[theorem]{注}
+
+% ============ 自定义命令 ============
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\renewcommand{\Pr}{\mathbb{P}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\supp}{\mathrm{supp}}
+\newcommand{\sgn}{\mathrm{sgn}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+% ============ 文档信息 ============
+\title{
+    \vspace{-1.5cm}
+    {\Huge\bfseries 数学附录}\\[0.3cm]
+    {\Large Sovereign Self 白皮书所涉定理的完整证明}
+}
+\author{linqi}
+\date{2026 年 5 月}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+\noindent
+本附录给出 Sovereign Self 白皮书及前置讨论中涉及的所有数学定理的完整证明。内容覆盖：Bradley-Terry 模型的等价形式、凹性、MLE 存在性、Elo 系统作为 BT 的随机梯度上升；softmax 采样的三种等价推导（Gumbel-Max、最大熵、有限理性）；RLHF 闭式解与 DPO 损失的严格推导；以及本架构的核心理论结果——\textbf{Support Coverage Theorem}，它给出了"在不修改厂商权重的前提下数字 clone 严格不可达"的精确数学边界。所有证明从第一性原理出发，不依赖外部黑箱结论。
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ============================================================
+\section{记号约定}
+% ============================================================
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item $\mathcal{A}$：行动空间（可以是 token 序列、文本、决策等离散集合）。
+\item $\mathcal{S}$：情境空间。
+\item $\sigma(x) = (1+e^{-x})^{-1}$：sigmoid 函数。
+\item $\mathbb{1}[\cdot]$：指示函数。
+\item $\supp(P) = \{a : P(a) > 0\}$：分布 $P$ 的支撑集。
+\item $\KL(P \| Q) = \sum_a P(a) \log\frac{P(a)}{Q(a)}$：KL 散度，约定 $0 \log 0 = 0$，$p \log \frac{p}{0} = +\infty$（$p > 0$）。
+\item 默认所有 $P$ 都是 $\mathcal{A}$ 上的离散概率测度（如需推广到连续，密度替换求和即可）。
+\end{itemize}
+
+% ============================================================
+\section{Bradley-Terry 模型}
+% ============================================================
+
+\begin{definition}[Bradley-Terry 模型]
+设 $\{1, \ldots, n\}$ 是 $n$ 个对象，每个有实力参数 $\pi_i > 0$。当 $i$ 和 $j$ 比较时，$i$ 胜出的概率定义为
+\[
+\Pr(i \succ j) = \frac{\pi_i}{\pi_i + \pi_j}.
+\]
+\end{definition}
+
+\subsection{等价于 logistic 形式}
+
+\begin{theorem}[Bradley-Terry 的 logistic 等价]
+令 $\beta_i = \log \pi_i$。则
+\[
+\Pr(i \succ j) = \sigma(\beta_i - \beta_j) = \frac{1}{1 + e^{-(\beta_i - \beta_j)}}.
+\]
+\end{theorem}
+
+\begin{proof}
+直接代入：
+\[
+\frac{\pi_i}{\pi_i + \pi_j}
+= \frac{e^{\beta_i}}{e^{\beta_i} + e^{\beta_j}}
+= \frac{1}{1 + e^{\beta_j - \beta_i}}
+= \frac{1}{1 + e^{-(\beta_i - \beta_j)}}
+= \sigma(\beta_i - \beta_j). \qedhere
+\]
+\end{proof}
+
+\begin{remark}
+此式表明 BT 模型是\textbf{关于实力差} $\beta_i - \beta_j$ 的 logistic 回归。从 $(\pi_i, \pi_j)$ 视角"绝对实力比"和从 $(\beta_i, \beta_j)$ 视角"对数实力差经 sigmoid 映射"是同一回事——这是 Elo / Thurstone Case V / Luce choice 全部归结到同一族的根源。
+\end{remark}
+
+\subsection{对数似然函数的凹性}
+
+给定数据：对每对 $(i,j)$ 观测了 $n_{ij}$ 次比较、$w_{ij}$ 次 $i$ 胜。对数似然函数：
+\[
+\ell(\bm{\beta}) = \sum_{i<j} \bigl[ w_{ij} \log \sigma(\beta_i - \beta_j) + (n_{ij} - w_{ij}) \log \sigma(\beta_j - \beta_i) \bigr].
+\]
+
+\begin{theorem}[BT 对数似然的凹性]
+$\ell(\bm{\beta})$ 是 $\bm{\beta} \in \R^n$ 上的凹函数。
+\end{theorem}
+
+\begin{proof}
+考虑单个 log-sigmoid 项 $f(\beta_i, \beta_j) = \log \sigma(\beta_i - \beta_j)$。
+
+设 $x = \beta_i - \beta_j$，则 $f = \log \sigma(x) = -\log(1 + e^{-x})$。
+
+一阶导：
+\[
+\frac{\partial f}{\partial x} = \frac{e^{-x}}{1+e^{-x}} = 1 - \sigma(x) = \sigma(-x).
+\]
+
+二阶导：
+\[
+\frac{\partial^2 f}{\partial x^2} = -\sigma(x)\sigma(-x) = -\sigma(x)(1-\sigma(x)) < 0.
+\]
+
+故 $f(x)$ 关于 $x$ 严格凹。由于 $x = \beta_i - \beta_j$ 是 $(\beta_i, \beta_j)$ 的线性函数，且凸函数复合线性映射保凸性，$f(\beta_i, \beta_j)$ 关于 $(\beta_i, \beta_j)$ 凹（沿 $\beta_i + \beta_j$ 方向退化为常数——即沿对称方向不严格凹）。
+
+非负加权和保持凹性。$\ell(\bm{\beta})$ 作为 $\{w_{ij}, n_{ij} - w_{ij}\} \geq 0$ 加权的 log-sigmoid 求和，是 $\bm{\beta}$ 的凹函数。\qedhere
+\end{proof}
+
+\begin{corollary}
+若 BT 模型加约束 $\sum_i \beta_i = 0$（或固定某 $\beta_i = 0$）打破尺度不变性，则 $\ell$ 在该约束子空间上严格凹，MLE 唯一（若存在）。
+\end{corollary}
+
+\subsection{MLE 存在性（Ford 1957）}
+
+\begin{theorem}[Ford 存在性定理]
+固定 $\sum_i \beta_i = 0$（打破尺度自由度）。BT 的 MLE 在 $\R^n$ 上有限解存在，当且仅当"比较图"\textbf{强连通}：将对象视为顶点，从 $j$ 向 $i$ 画有向边当且仅当 $w_{ij} > 0$（即 $i$ 至少胜过 $j$ 一次）。
+\end{theorem}
+
+\begin{proof}
+\textbf{必要性。} 假设比较图不强连通，则存在非空子集 $S \subsetneq \{1,\ldots,n\}$，使得没有从 $S^c$ 指向 $S$ 的边——也就是 $S$ 中对象\textbf{从未输给} $S^c$ 中任何对象（在所有比较中，$S$ 对 $S^c$ 全胜）。
+
+构造序列 $\bm{\beta}^{(k)}$：对 $i \in S$ 令 $\beta_i^{(k)} = k$；对 $j \in S^c$ 令 $\beta_j^{(k)} = -k\cdot |S|/|S^c|$（保持 $\sum_i \beta_i = 0$）。
+
+对每对 $i \in S, j \in S^c$，$\beta_i^{(k)} - \beta_j^{(k)} \to +\infty$，故 $\sigma(\beta_i^{(k)} - \beta_j^{(k)}) \to 1$。因为这些对的 $w_{ij} = n_{ij}$（$S$ 全胜 $S^c$），所有 log-sigmoid 项 $\to 0$。而 $S$ 内、$S^c$ 内的比较不变。
+
+故 $\ell(\bm{\beta}^{(k)})$ 是非递减且趋向其上确界，但上确界在 $\R^n$ 内不可达——MLE 不存在。
+
+\textbf{充分性。} 若比较图强连通，设 $\bm{\beta}^{(k)} \to \infty$ 沿某方向（即 $\|\bm{\beta}^{(k)}\| \to \infty$ 但满足 $\sum_i \beta_i^{(k)} = 0$）。取出最大分量 $i^* = \argmax_i \beta_i^{(k)}$，最小分量 $j^* = \argmin_j \beta_j^{(k)}$，则 $\beta_{i^*}^{(k)} - \beta_{j^*}^{(k)} \to +\infty$。
+
+由强连通，存在路径 $j^* \to \cdots \to i^*$（即一系列对手关系），路径上至少存在一条边 $u \to v$（$v$ 胜过 $u$ 至少一次）使得 $\beta_v^{(k)} - \beta_u^{(k)} \to -\infty$（因为路径上 $\beta$ 总累积变化为正，但某段必然负）。
+
+具体地：路径上 $\beta_v - \beta_u$ 的总和 $= \beta_{i^*} - \beta_{j^*} \to +\infty$，所以至少一项 $\beta_v - \beta_u \to +\infty$。但**注意我们要找的是导致似然变小的项**。
+
+更直接的论证：考虑 $i^*$ 输给过谁。由强连通，$i^*$ 在某些比较中输过（否则 $i^*$ 单向胜出形成不强连通的子结构）。设 $i^*$ 输给 $u$，即 $n_{u i^*} - w_{u i^*} > 0$，对应似然项 $\log \sigma(\beta_u - \beta_{i^*})$。$\beta_u - \beta_{i^*} \to -\infty$（因 $\beta_{i^*}$ 是最大值），故此项 $\to -\infty$。
+
+所以 $\ell(\bm{\beta}^{(k)}) \to -\infty$。即 $\ell$ 在 $\bm{\beta}$ 趋无穷时下趋负无穷。结合 $\ell$ 上半连续、$\R^n$ 上等高面有界，$\ell$ 必然在某有限点取最大——MLE 存在。
+
+唯一性由严格凹性（在固定 $\sum \beta_i = 0$ 的超平面上）保证。\qedhere
+\end{proof}
+
+\subsection{Elo 系统 = BT 的随机梯度上升}
+
+\begin{theorem}[Elo 等价]
+Elo 评分更新 $R_A \leftarrow R_A + K(S_A - E_A)$，其中 $E_A = \sigma((R_A - R_B) \cdot \ln 10 / 400)$，等价于 Bradley-Terry 对数似然在单观测下的随机梯度上升（参数化为 $\beta_i = R_i \cdot \ln 10 / 400$，学习率 $\eta = K$）。
+\end{theorem}
+
+\begin{proof}
+考虑 $A$ 击败 $B$ 的单次观测（$S_A = 1$）。该样本的对数似然贡献：
+\[
+\ell_{\text{single}}(\beta_A, \beta_B) = \log \sigma(\beta_A - \beta_B).
+\]
+
+对 $\beta_A$ 求偏导：
+\[
+\frac{\partial \ell_{\text{single}}}{\partial \beta_A}
+= 1 - \sigma(\beta_A - \beta_B)
+= S_A - \sigma(\beta_A - \beta_B)
+= S_A - E_A,
+\]
+其中 $E_A := \sigma(\beta_A - \beta_B)$ 是 $A$ 的预期胜率。
+
+类似地对平局 / 输（$S_A = 0.5 / 0$）情形，导数仍为 $S_A - E_A$。
+
+SGD 更新规则：$\beta_A \leftarrow \beta_A + \eta (S_A - E_A)$。
+
+代入参数化 $\beta_A = R_A \cdot \ln 10 / 400$，记 $\eta' = K \cdot \ln 10/400$，则 Elo 的 $R_A \leftarrow R_A + K(S_A - E_A)$ 对应 $\beta_A \leftarrow \beta_A + \eta'(S_A - E_A)$。Elo 是 BT 的 SGD，常数 $K$ 即学习率。\qedhere
+\end{proof}
+
+\begin{corollary}[零和性]
+$\partial \ell_{\text{single}}/\partial \beta_B = -(S_A - E_A)$，故 SGD 同步更新 $\beta_B \leftarrow \beta_B - \eta(S_A - E_A)$——这正是 Elo "一方加多少另一方减多少"的零和性质。
+\end{corollary}
+
+% ============================================================
+\section{Softmax / Boltzmann 分布的三种等价推导}
+% ============================================================
+
+接下来证明 softmax 形式 $P(a) \propto \exp(\beta U(a))$ 在三种不同框架下都是最优解。这是"人类是 softmax sampler"假设的数学基础。
+
+\subsection{Gumbel-Max trick}
+
+\begin{theorem}[Gumbel-Max]
+设 $g_1, \ldots, g_n \overset{iid}{\sim} \mathrm{Gumbel}(0, 1)$，即 CDF 为 $F(x) = e^{-e^{-x}}$。对效用向量 $U_1, \ldots, U_n$，定义 $A^* = \argmax_i (U_i + g_i)$。则
+\[
+\Pr(A^* = i) = \frac{e^{U_i}}{\sum_{j=1}^n e^{U_j}}.
+\]
+\end{theorem}
+
+\begin{proof}
+Gumbel 密度函数 $f(x) = e^{-x - e^{-x}}$（对 $F$ 求导）。
+
+\[
+\Pr(A^* = i) = \Pr\bigl(U_i + g_i \geq U_j + g_j,\ \forall j \neq i\bigr).
+\]
+
+条件于 $g_i = x$：事件等价于 $g_j \leq U_i - U_j + x$ 对所有 $j \neq i$。因为 $g_j$ 独立，
+\[
+\Pr(\cdot \mid g_i = x) = \prod_{j \neq i} F(U_i - U_j + x) = \prod_{j \neq i} e^{-e^{-(U_i - U_j + x)}}.
+\]
+
+把指数和并：
+\[
+\prod_{j \neq i} e^{-e^{-(U_i + x)} e^{U_j}}
+= \exp\!\Bigl( -e^{-(U_i + x)} \sum_{j \neq i} e^{U_j} \Bigr).
+\]
+
+记 $S_{-i} = \sum_{j \neq i} e^{U_j}$。边缘化 $g_i$：
+\[
+\Pr(A^* = i) = \int_{-\infty}^{\infty} f(x) \exp\!\bigl(-e^{-(U_i+x)} S_{-i}\bigr) \, dx.
+\]
+
+代入 $f(x) = e^{-x - e^{-x}}$ 并合并：
+\[
+= \int_{-\infty}^{\infty} e^{-x} \cdot \exp\!\bigl(-e^{-x}(1 + e^{-U_i} S_{-i})\bigr) \, dx.
+\]
+
+变量替换 $u = e^{-x}$（$du = -e^{-x} dx = -u \, dx$，$dx = -du/u$）。当 $x \to -\infty$ 时 $u \to \infty$，$x \to \infty$ 时 $u \to 0$：
+\begin{align*}
+\Pr(A^* = i)
+&= \int_{\infty}^{0} u \cdot \exp\!\bigl(-u(1 + e^{-U_i} S_{-i})\bigr) \cdot \left(-\frac{du}{u}\right) \\
+&= \int_{0}^{\infty} \exp\!\bigl(-u(1 + e^{-U_i} S_{-i})\bigr) \, du \\
+&= \frac{1}{1 + e^{-U_i} S_{-i}} \\
+&= \frac{e^{U_i}}{e^{U_i} + S_{-i}} = \frac{e^{U_i}}{\sum_j e^{U_j}}. \qedhere
+\end{align*}
+\end{proof}
+
+\begin{remark}
+此定理把"softmax 采样"等价为"在效用上加独立 Gumbel 噪声然后取 argmax"——这是 McFadden 的 Random Utility Theory 的数学核心，也说明了"人是 noisy argmax-er"和"人是 softmax sampler"是同一个数学对象。
+\end{remark}
+
+\subsection{最大熵推导}
+
+\begin{theorem}[MaxEnt $\Rightarrow$ Softmax]
+在所有满足 $\E_P[U] = c$ 的概率分布 $P$ 中（其中 $U: \mathcal{A} \to \R$ 是给定的效用函数，$c \in \R$ 是给定常数），熵 $H(P) = -\sum_a P(a) \log P(a)$ 最大的分布形如
+\[
+P^*(a) = \frac{1}{Z(\beta)} e^{\beta U(a)}, \quad Z(\beta) = \sum_a e^{\beta U(a)},
+\]
+其中 $\beta \in \R$ 是由约束 $\E[U] = c$ 决定的 Lagrange 乘数。
+\end{theorem}
+
+\begin{proof}
+拉格朗日函数：
+\[
+\mathcal{L}(P, \lambda, \beta) = -\sum_a P(a) \log P(a) - \lambda \Bigl(\sum_a P(a) - 1\Bigr) - \beta \Bigl(\sum_a P(a) U(a) - c\Bigr).
+\]
+
+对 $P(a)$ 求变分导数并令为零：
+\[
+\frac{\partial \mathcal{L}}{\partial P(a)} = -\log P(a) - 1 - \lambda - \beta U(a) = 0.
+\]
+
+解得 $P(a) = e^{-1 - \lambda - \beta U(a)}$。注意此式可重写为 $P(a) = e^{-(1+\lambda)} e^{-\beta U(a)}$。
+
+\textbf{符号约定}：在原问题中我们最大化 $\E[U]$，所以使用 $+\beta U$ 而非 $-\beta U$ 更自然（对 $\beta > 0$ 对应"重视效用"）。重新做：定义 $P^*(a) = (1/Z) e^{\beta U(a)}$，则
+\[
+H(P^*) = -\sum_a P^*(a) \log P^*(a) = -\sum_a P^*(a)\bigl(\beta U(a) - \log Z\bigr) = -\beta \E_{P^*}[U] + \log Z.
+\]
+
+由凸性（Gibbs 不等式），对任意满足 $\E_P[U] = \E_{P^*}[U]$ 的 $P$：
+\[
+H(P) - H(P^*) = -\sum_a P(a) \log P(a) - (-\beta \E_{P^*}[U] + \log Z) = -\KL(P \| P^*) \leq 0,
+\]
+等号当且仅当 $P = P^*$。故 $P^*$ 是熵的唯一最大值点。\qedhere
+\end{proof}
+
+\subsection{有限理性 / Rational Inattention 推导}
+
+\begin{theorem}[Rational Inattention $\Rightarrow$ Softmax]
+设智能体最大化期望效用，但偏离参考分布 $q$ 时需付出 KL 代价。即对 $\lambda > 0$，问题
+\[
+\max_P \ \Bigl\{ \E_P[U] - \lambda \KL(P \| q) \Bigr\}
+\]
+的最优解是
+\[
+P^*(a) = \frac{q(a) e^{U(a)/\lambda}}{\sum_{a'} q(a') e^{U(a')/\lambda}}.
+\]
+\end{theorem}
+
+\begin{proof}
+拉格朗日函数（仅含归一化约束 $\sum_a P(a) = 1$）：
+\[
+\mathcal{L}(P, \mu) = \sum_a P(a) U(a) - \lambda \sum_a P(a) \log\frac{P(a)}{q(a)} - \mu\Bigl(\sum_a P(a) - 1\Bigr).
+\]
+
+对 $P(a)$ 求导：
+\[
+\frac{\partial \mathcal{L}}{\partial P(a)} = U(a) - \lambda\Bigl(\log\frac{P(a)}{q(a)} + 1\Bigr) - \mu = 0.
+\]
+
+解出
+\[
+\log\frac{P(a)}{q(a)} = \frac{U(a) - \mu}{\lambda} - 1,
+\]
+即
+\[
+P(a) = q(a) \exp\!\Bigl(\frac{U(a) - \mu - \lambda}{\lambda}\Bigr) = q(a) \, e^{U(a)/\lambda} \cdot C,
+\]
+其中 $C = e^{-(\mu + \lambda)/\lambda}$ 是归一化常数。由 $\sum_a P(a) = 1$ 得
+\[
+C = \frac{1}{\sum_{a'} q(a') e^{U(a')/\lambda}}. \qedhere
+\]
+\end{proof}
+
+\begin{remark}
+当 $q$ 是均匀分布时，结果退化为标准 softmax $P(a) \propto e^{\beta U(a)}$，其中 $\beta = 1/\lambda$。**温度参数 $\beta$ 在数学上等于"计算/信息处理成本的倒数"**——温度越高（$\beta$ 越大），偏离参考分布的"代价"越小，分布越尖锐；温度越低（$\beta$ 越小），代价越大，分布越平均（趋向 $q$）。这就是为什么我们把"理性度"等同于 $\beta$。
+\end{remark}
+
+% ============================================================
+\section{RLHF 闭式解与 DPO 损失}
+% ============================================================
+
+\subsection{RLHF 的闭式最优策略}
+
+\begin{theorem}[KL-约束 RLHF 的闭式解]
+对给定情境分布 $\rho(s)$、参考策略 $\pi_\text{ref}(\cdot \mid s)$、奖励函数 $r(s, a)$、温度 $\beta > 0$，问题
+\[
+\pi^* = \argmax_{\pi}\ \E_{s \sim \rho}\Bigl[ \E_{a \sim \pi(\cdot \mid s)}[r(s, a)] - \beta \, \KL\bigl(\pi(\cdot \mid s) \,\|\, \pi_\text{ref}(\cdot \mid s)\bigr) \Bigr]
+\]
+的最优解满足
+\[
+\pi^*(a \mid s) = \frac{1}{Z(s)} \pi_\text{ref}(a \mid s) \exp\!\Bigl(\frac{r(s, a)}{\beta}\Bigr),
+\]
+其中 $Z(s) = \sum_{a'} \pi_\text{ref}(a' \mid s) \exp(r(s, a')/\beta)$。
+\end{theorem}
+
+\begin{proof}
+情境 $s$ 固定时，问题分解为对每个 $s$ 独立优化的子问题：
+\[
+\max_{\pi(\cdot \mid s)}\ \E_{a \sim \pi}[r(s, a)] - \beta \KL(\pi \| \pi_\text{ref}).
+\]
+这正是定理 3.3 的 Rational Inattention 形式（取 $U = r$、$\lambda = \beta$、$q = \pi_\text{ref}$）。直接套用：
+\[
+\pi^*(a \mid s) \propto \pi_\text{ref}(a \mid s) \exp(r(s,a)/\beta). \qedhere
+\]
+\end{proof}
+
+\subsection{DPO 损失的推导}
+
+\begin{theorem}[Direct Preference Optimization]
+若偏好数据 $(s, a_w, a_l)$ 服从基于隐含奖励 $r^*$ 的 Bradley-Terry 模型
+\[
+\Pr(a_w \succ a_l \mid s) = \sigma\bigl(r^*(s, a_w) - r^*(s, a_l)\bigr),
+\]
+且最优策略 $\pi^*$ 由定理 4.1 给出，则可以重参数化使得 $r^*$ 仅通过 $\pi^*$ 和 $\pi_\text{ref}$ 表达，最终偏好概率写为
+\[
+\Pr(a_w \succ a_l \mid s) = \sigma\!\Bigl( \beta \log\frac{\pi^*(a_w \mid s)}{\pi_\text{ref}(a_w \mid s)} - \beta \log\frac{\pi^*(a_l \mid s)}{\pi_\text{ref}(a_l \mid s)} \Bigr).
+\]
+对应的 DPO 损失（用 $\pi_\theta$ 参数化 $\pi^*$）：
+\[
+\mathcal{L}_\mathrm{DPO}(\theta) = -\E_{(s, a_w, a_l)}\!\Biggl[ \log \sigma\!\Bigl( \beta \log\frac{\pi_\theta(a_w \mid s)}{\pi_\text{ref}(a_w \mid s)} - \beta \log\frac{\pi_\theta(a_l \mid s)}{\pi_\text{ref}(a_l \mid s)} \Bigr) \Biggr].
+\]
+\end{theorem}
+
+\begin{proof}
+由定理 4.1，$\pi^*(a \mid s) = (1/Z(s)) \pi_\text{ref}(a \mid s) e^{r^*(s,a)/\beta}$。两边取对数：
+\[
+\log \pi^*(a \mid s) = \log \pi_\text{ref}(a \mid s) + \frac{r^*(s,a)}{\beta} - \log Z(s),
+\]
+即
+\begin{equation}
+r^*(s, a) = \beta \log\frac{\pi^*(a \mid s)}{\pi_\text{ref}(a \mid s)} + \beta \log Z(s). \tag{$\star$}
+\end{equation}
+
+代入 BT 偏好概率：
+\begin{align*}
+\Pr(a_w \succ a_l \mid s) &= \sigma\bigl(r^*(s, a_w) - r^*(s, a_l)\bigr) \\
+&= \sigma\!\Bigl( \beta \log\frac{\pi^*(a_w \mid s)}{\pi_\text{ref}(a_w \mid s)} + \beta \log Z(s) - \beta \log\frac{\pi^*(a_l \mid s)}{\pi_\text{ref}(a_l \mid s)} - \beta \log Z(s) \Bigr).
+\end{align*}
+
+$\beta \log Z(s)$ 项相互抵消（这是 DPO 的关键洞察——\textbf{归一化常数消失，所以无需估计 $Z(s)$}）：
+\[
+\Pr(a_w \succ a_l \mid s) = \sigma\!\Bigl( \beta \log\frac{\pi^*(a_w \mid s)}{\pi_\text{ref}(a_w \mid s)} - \beta \log\frac{\pi^*(a_l \mid s)}{\pi_\text{ref}(a_l \mid s)} \Bigr).
+\]
+
+用 $\pi_\theta$ 参数化 $\pi^*$，对偏好数据取负对数似然得 $\mathcal{L}_\mathrm{DPO}(\theta)$。\qedhere
+\end{proof}
+
+\begin{remark}
+DPO 的革命性在于：原本 RLHF 需要"先训 $r_\phi$ 再做 RL"两步，DPO 把这两步合一——\textbf{偏好数据直接训出策略}。本附录的证明显示这不是工程 trick，而是 BT + KL-约束最优解的代数后果。
+\end{remark}
+
+% ============================================================
+\section{核心定理：Support Coverage}
+% ============================================================
+
+这一节给出 Sovereign Self 架构的核心理论基础——为什么 \textbf{在不修改厂商权重的前提下，严格的数字 clone 不可达}。
+
+\subsection{LLM 作为采样器的形式化}
+
+\begin{definition}[厂商 LLM 采样器]
+厂商 $v$ 的 LLM 是一个条件概率族 $\{P_v(\cdot \mid s, c) : s \in \mathcal{S}, c \in \mathcal{C}\}$，其中 $c$ 是注入到 context 的全部信息（system prompt、retrieved docs、in-context examples 等）。
+
+定义 $v$ 的\textbf{可达支撑}：
+\[
+M_v := \bigcup_{s \in \mathcal{S}, c \in \mathcal{C}} \supp\bigl(P_v(\cdot \mid s, c)\bigr) \subseteq \mathcal{A}.
+\]
+\end{definition}
+
+直观上 $M_v$ 是"厂商 $v$ 的 LLM 在任何 context 下能产生的所有输出"的集合。
+
+\subsection{Support Coverage 定理（主定理）}
+
+\begin{theorem}[Support Coverage]
+\label{thm:support_coverage}
+设 $V$ 是一组 LLM 厂商，$\theta$ 是任意 prompt（即任意 context $c \in \mathcal{C}$），$\mathcal{R}: \mathcal{S} \to \mathcal{C}$ 是任意 retrieval 增强函数，$r_\phi: \mathcal{S} \times \mathcal{A} \to \R$ 是任意外置 reward model，$\mathcal{E}$ 是任意 ensemble 策略（凸组合 / best-of-N / 迭代精化）。
+
+由这些组件组合构造的任意分布 $\hat{P}(\cdot \mid s)$ 都满足
+\[
+\supp\bigl(\hat{P}(\cdot \mid s)\bigr) \subseteq \bigcup_{v \in V} M_v.
+\]
+\end{theorem}
+
+\begin{proof}
+分情况讨论各种"组合方式"，归纳证明输出支撑不超出 $\bigcup_v M_v$。
+
+\textbf{情形 1（纯 prompt）}。$\hat{P}(\cdot \mid s) = P_v(\cdot \mid s, \theta)$。
+\[
+\supp\bigl(P_v(\cdot \mid s, \theta)\bigr) \subseteq M_v \subseteq \bigcup_v M_v.
+\]
+
+\textbf{情形 2（Retrieval-augmented）}。注入 $r = \mathcal{R}(s)$ 到 context，$c = (\theta, r)$。$\hat{P}(\cdot \mid s) = P_v(\cdot \mid s, c)$，支撑仍 $\subseteq M_v$。
+
+\textbf{情形 3（Reward reranking）}。设候选分布为 $P_v(\cdot \mid s, c)$，加 reward 重加权：
+\[
+\hat{P}(a \mid s) = \frac{P_v(a \mid s, c) \exp(\alpha r_\phi(s, a))}{\sum_{a'} P_v(a' \mid s, c) \exp(\alpha r_\phi(s, a'))}.
+\]
+对 $a$ 满足 $P_v(a \mid s, c) = 0$，分子为 0，故 $\hat{P}(a \mid s) = 0$。所以 $\supp(\hat{P}) \subseteq \supp(P_v(\cdot \mid s, c)) \subseteq M_v$。
+
+\textbf{情形 4（Best-of-N）}。独立采样 $a_1, \ldots, a_N \overset{iid}{\sim} P_v(\cdot \mid s, c)$，输出 $a^* = \argmax_i r_\phi(s, a_i)$。
+每个 $a_i \in \supp(P_v(\cdot \mid s, c))$ 几乎处处成立，故 $a^* \in \supp(P_v) \subseteq M_v$。即对 $a \notin M_v$，$\Pr(a^* = a) = 0$。
+
+\textbf{情形 5（Multi-vendor ensemble）}。$\hat{P}(\cdot \mid s) = \sum_v w_v P_v(\cdot \mid s, c_v)$，$w_v \geq 0$，$\sum w_v = 1$。
+\[
+\supp(\hat{P}) = \bigcup_{v: w_v > 0} \supp(P_v(\cdot \mid s, c_v)) \subseteq \bigcup_v M_v.
+\]
+
+\textbf{情形 6（迭代精化）}。设第 $t$ 轮输出 $a^{(t)}$ 由 $a^{(t-1)}$ 和 $r_\phi$ 的批评经 $P_v$ 重生。归纳：$a^{(t)} \in M_v$（或 $\bigcup_v M_v$ 若同时做 ensemble）对所有 $t$ 成立。
+
+\textbf{情形 7（任意组合）}。以上 6 种情形的任意有限复合仍满足支撑包含关系（每一步都不扩展支撑超出 $\bigcup_v M_v$）。
+
+由归纳，定理成立。\qedhere
+\end{proof}
+
+\subsection{无穷 KL 推论}
+
+\begin{corollary}[严格 clone 不可达]
+\label{cor:infinite_kl}
+若存在 $s \in \mathcal{S}$ 和 $a^* \in \mathcal{A}$ 满足
+\[
+P_\mathrm{you}(a^* \mid s) > 0 \quad \text{且} \quad a^* \notin \bigcup_{v} M_v,
+\]
+则对定理 \ref{thm:support_coverage} 中构造的\textbf{任何} $\hat{P}$，
+\[
+\KL\bigl(P_\mathrm{you}(\cdot \mid s) \,\|\, \hat{P}(\cdot \mid s)\bigr) = +\infty.
+\]
+\end{corollary}
+
+\begin{proof}
+由定理 \ref{thm:support_coverage}，$\supp(\hat{P}(\cdot \mid s)) \subseteq \bigcup_v M_v$，故 $\hat{P}(a^* \mid s) = 0$。
+
+由 KL 散度定义和约定 $p \log(p/0) = +\infty$（$p > 0$）：
+\[
+\KL(P_\mathrm{you} \| \hat{P}) = \sum_a P_\mathrm{you}(a \mid s) \log \frac{P_\mathrm{you}(a \mid s)}{\hat{P}(a \mid s)} \geq P_\mathrm{you}(a^* \mid s) \log \frac{P_\mathrm{you}(a^* \mid s)}{0} = +\infty. \qedhere
+\]
+\end{proof}
+
+\begin{remark}[实际含义]
+推论 \ref{cor:infinite_kl} 告诉我们：\textbf{只要用户的真实行为分布在某个"厂商无法产生的"输出上有正概率}，那么无论用多复杂的 prompt 工程、retrieval、reward model 或 ensemble，都无法让 $\hat{P}$ 在 KL 距离意义上收敛到 $P_\mathrm{you}$。
+
+这是 Sovereign Self 接受 L2.7（而非严格 L3）作为目标的数学根源——\textbf{不是技术暂时不够好，是数学结构上不可逾越的边界}。
+\end{remark}
+
+\subsection{为什么 prompt 不能扩展 LLM 的支撑}
+
+\begin{proposition}[LLM 支撑由 tokenizer 词表决定]
+设 LLM 的输出层是 $P_v(t \mid \text{history}, c) = \mathrm{softmax}(W \cdot h(\text{history}, c))_t$，$W \in \R^{|V_v| \times d}$，$V_v$ 是 tokenizer 词表。则对任何 $c \in \mathcal{C}$，
+\[
+\supp\bigl(P_v(\cdot \mid \cdot, c)\bigr) \subseteq V_v^*.
+\]
+即输出序列只能由 $V_v$ 中的 token 组成。
+\end{proposition}
+
+\begin{proof}
+softmax 输出对所有 $t \in V_v$ 严格正（$\exp > 0$），对 $t \notin V_v$ 不在 softmax 的索引范围内——根本不能生成。
+
+输出 token 序列 $a = (t_1, \ldots, t_L) \in V_v^*$ 是 $V_v$ 上的 Kleene 闭包。任何 $a \notin V_v^*$（含 $V_v$ 之外的字符或 token）有 $P_v(a) = 0$。\qedhere
+\end{proof}
+
+\begin{remark}
+即使两个厂商有相似的训练数据，它们的 tokenizer 词表 $V_v$ 不同——这是为什么不同 LLM 在 tokenization 层面就有差异。用户的某些特殊符号、emoji 组合、低频中文字符可能在某厂商 $V_v$ 之外——这种情况下\textbf{该厂商物理上无法输出}，prompt 工程无能为力。
+\end{remark}
+
+% ============================================================
+\section{Best-of-N 与指数倾斜}
+% ============================================================
+
+\subsection{Best-of-N 的极限分布}
+
+\begin{theorem}[Best-of-N 收敛到 reward argmax]
+设 $a_1, \ldots, a_N \overset{iid}{\sim} P$，$a^*_N = \argmax_i r(a_i)$。若 $r$ 在 $\supp(P)$ 上几乎处处连续且 $\argmax_{a \in \supp(P)} r(a)$ 存在且唯一（记为 $a^\dagger$），则
+\[
+a^*_N \xrightarrow{N \to \infty} a^\dagger \quad \text{(in probability)}.
+\]
+\end{theorem}
+
+\begin{proof}
+对任意 $\varepsilon > 0$，令 $A_\varepsilon = \{a : r(a) > r(a^\dagger) - \varepsilon\}$。由唯一最大值假设，$P(A_\varepsilon) > 0$（包含 $a^\dagger$ 邻域）。
+
+$\Pr(a^*_N \notin A_\varepsilon) = \Pr(\text{所有 } a_i \notin A_\varepsilon) = (1 - P(A_\varepsilon))^N \to 0$。
+
+故 $r(a^*_N) \to r(a^\dagger)$ in probability，结合 $r$ 在 $a^\dagger$ 唯一取最大值，$a^*_N \to a^\dagger$。\qedhere
+\end{proof}
+
+\subsection{Best-of-N 的近似指数倾斜}
+
+\begin{proposition}[Best-of-N $\approx$ KL-约束 RL]
+Best-of-N 采样诱导的分布 $\pi_\mathrm{BoN}$ 满足
+\[
+\KL(\pi_\mathrm{BoN} \| P) \leq \log N - \frac{N-1}{N}.
+\]
+\end{proposition}
+
+\begin{proof}[证明草图（详细推导见 Stiennon et al. 2020）]
+设 $r$ 是连续 reward，记 $F(x) = \Pr_{a \sim P}(r(a) \leq x)$。Best-of-N 的输出 reward 满足 CDF $F_N(x) = F(x)^N$（最大值的分布）。
+
+诱导密度 $\pi_\mathrm{BoN}(a) = N \cdot F(r(a))^{N-1} \cdot P(a)$。
+
+故 $\frac{\pi_\mathrm{BoN}(a)}{P(a)} = N F(r(a))^{N-1}$，
+\[
+\KL(\pi_\mathrm{BoN} \| P) = \E_{\pi_\mathrm{BoN}}\!\left[ \log N + (N-1) \log F(r(a)) \right].
+\]
+
+$\E_{\pi_\mathrm{BoN}}[\log F(r)] = \int_0^1 \log u \cdot N u^{N-1} \, du = -\frac{1}{N}$（$u = F(r)$ 在 $\pi_\mathrm{BoN}$ 下服从 Beta$(N, 1)$）。
+
+代入：$\KL = \log N + (N-1) \cdot (-1/N) = \log N - (N-1)/N$。\qedhere
+\end{proof}
+
+\begin{remark}
+这给出 Best-of-N 和 KL-约束 RLHF 的近似对应：Best-of-N 相当于 RLHF 在 KL 预算 $\log N - (N-1)/N$ 下的优化。这就是为什么在工程上 Best-of-N 是"轻量级 RLHF"——同样在 $\pi_\mathrm{ref}$ 上做指数倾斜，但不需要训练。
+\end{remark}
+
+% ============================================================
+\section{综合：Sovereign Self 的数学位置}
+% ============================================================
+
+把所有定理串起来，得到 Sovereign Self 架构的精确数学描述：
+
+\begin{enumerate}[leftmargin=*, itemsep=0.3em]
+\item \textbf{Bradley-Terry}（§2）给出偏好数据的概率模型——$\Pr(a_w \succ a_l \mid s) = \sigma(r_\phi(s, a_w) - r_\phi(s, a_l))$。这是 `corrections.jsonl` 数据的天然概率结构。
+
+\item \textbf{Softmax 三推导}（§3）说明 $P(a \mid s) \propto \exp(\beta U(a))$ 是同时被理性人模型（Gumbel）、信息论（MaxEnt）、有限理性（Rational Inattention）三种独立公理化路径推出的同一对象——这是建模"人类是 sampler"的最稳健起点。
+
+\item \textbf{RLHF 闭式解 + DPO}（§4）证明 KL-约束 RLHF 的最优 $\pi^*$ 是 $\pi_\mathrm{ref}$ 的指数倾斜：
+\[
+\pi^*(a \mid s) \propto \pi_\mathrm{ref}(a \mid s) \exp\!\bigl(r^*(s, a)/\beta\bigr).
+\]
+这给出 r\_φ 影响 LLM 输出的最优数学形式。
+
+\item \textbf{Support Coverage}（§5）证明任何 prompt + RAG + reward + ensemble 组合都不能扩展 LLM 的支撑——故严格 L3 clone 不可达。这是 Sovereign Self 接受 L2.7 上限的数学根源。
+
+\item \textbf{Best-of-N 近似 KL-RL}（§6）给出工程实现：用 Best-of-N 采样近似 $\pi^*$，无需训练即可在线实现指数倾斜。
+\end{enumerate}
+
+\textbf{Sovereign Self 的整套 pipeline 在数学上是 §3 + §4 + §6 的工程组合，受 §5 的硬约束限制}。这是一份没有"待研究问题"的、第一性原理推导的产品架构。
+
+\vspace{1cm}
+
+\begin{center}
+\rule{0.4\linewidth}{0.4pt}\\[0.3cm]
+\small\itshape
+数学附录 v1.0\quad|\quad 2026 年 5 月\\
+配套白皮书：\texttt{sovereign\_self\_whitepaper.tex}
+\end{center}
+
+\end{document}

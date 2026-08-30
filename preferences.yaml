@@ -1,0 +1,22 @@
+identity:
+  name:
+  one_liner:
+
+hard_rules:
+  # 永远不要做 / 说的事（任何情况下）
+  -
+  -
+
+defaults:
+  tone:        # 直接 / 委婉 / 调侃
+  length:      # 简短 / 中等 / 详尽
+  formality:   # 正式 / 中性 / 随意
+
+permissions:
+  auto: []        # 不用问，直接做
+  ask_first: []   # 做之前必须确认
+  forbidden: []   # 永远不许
+
+red_lines:
+  # 触碰即明确停止并交还给本人
+  -

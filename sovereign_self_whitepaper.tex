@@ -1,0 +1,836 @@
+\documentclass[11pt,a4paper]{article}
+
+% ============ 中文支持 ============
+\usepackage[UTF8]{ctex}
+
+% ============ 页面设置 ============
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+% ============ 表格与排版 ============
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage{tikz}
+\usepackage{listings}
+\usepackage{verbatim}
+
+% ============ 数学与符号 ============
+\usepackage{amsmath, amssymb, amsthm}
+
+% ============ 超链接 ============
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    urlcolor=blue!60!black,
+    citecolor=blue!60!black,
+    pdftitle={Sovereign Self — 数字 Clone 协议白皮书},
+    pdfauthor={linqi}
+}
+
+% ============ 标题样式 ============
+\usepackage{titlesec}
+\titleformat{\section}
+  {\Large\bfseries\color{headblue}}
+  {\thesection}{0.6em}{}
+\titleformat{\subsection}
+  {\large\bfseries\color{black!80}}
+  {\thesubsection}{0.5em}{}
+
+% ============ 颜色 ============
+\definecolor{headblue}{HTML}{1F3A60}
+\definecolor{accentred}{HTML}{B22222}
+\definecolor{rowgray}{HTML}{F2F2F2}
+\definecolor{codebg}{HTML}{F8F8F8}
+
+% ============ 代码块样式 ============
+\lstset{
+    basicstyle=\ttfamily\small,
+    backgroundcolor=\color{codebg},
+    frame=single,
+    framerule=0.4pt,
+    rulecolor=\color{black!30},
+    breaklines=true,
+    showstringspaces=false,
+    columns=flexible,
+    keepspaces=true,
+    xleftmargin=0.5em,
+    xrightmargin=0.5em,
+}
+
+% ============ 自定义命令 ============
+\newcommand{\note}[1]{\textit{\textcolor{black!60}{#1}}}
+\newcommand{\warn}[1]{\textbf{\color{accentred}#1}}
+\newtheorem{theorem}{定理}
+\newtheorem{claim}{命题}
+
+% ============ 文档信息 ============
+\title{
+    \vspace{-1.5cm}
+    {\Huge\bfseries Sovereign Self}\\[0.3cm]
+    {\Large 可移植的数字 Clone 协议}\\[0.4cm]
+    {\large 一份关于"用户拥有的人格"的产品白皮书}
+}
+\author{linqi}
+\date{2026 年 5 月}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+
+\begin{center}
+\rule{0.7\linewidth}{0.6pt}\\[0.3cm]
+\textit{大模型厂商是身体，用户拥有大脑。\\
+身体可替换，大脑不可替换；\\
+身体是商品，大脑是资产。}
+\end{center}
+
+\vspace{0.6cm}
+
+\begin{abstract}
+\noindent
+当前 LLM 产品的范式是"用户使用厂商的 AI"。本文提出一个反转的产品形态——\textbf{用户拥有的数字身份协议}，可被任何 LLM 厂商的产品加载和呈现。我们论证：在不修改任何厂商权重的前提下，通过 \textbf{Clone Bundle}（用户拥有的加密数据包）+ \textbf{Clone Vault}（zero-knowledge 托管服务）+ \textbf{Vendor Bridges}（每家 LLM 厂商的原生扩展适配器）三件组件，可以实现 \textbf{L2.7 级别的跨厂商数字 clone}。这个产品形态在数学上接受了一个严格上界（support coverage 不可逾越），但在工程和商业上是真正的差异化机会——\textbf{它的护城河不是技术而是数据累积和事实标准}。本白皮书定义产品边界、技术架构、商业模型，并给出 12 个月的 MVP 实施路径。
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ============================================================
+\section{问题陈述与机会窗口}
+% ============================================================
+
+\subsection{当前个性化 AI 的根本错位}
+
+2026 年，所有主流 LLM 产品都在做"个性化"——ChatGPT 的 Memory、Claude 的 Projects、Gemini 的 Gems——但它们共享一个结构性缺陷：\textbf{个性化数据由 LLM 厂商拥有，跟着平台走，不跟着用户走}。
+
+这意味着：
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item 用户在 ChatGPT 上积累的"对自己的描述"，无法在 Claude 上复用
+\item 厂商关停服务 / 改变 ToS / 被收购，用户的"数字人格"立刻失效
+\item 厂商可以单方面读取、训练、商业化用户数据
+\item 用户对自己的 AI 行为无法审计——黑盒在 vendor 服务器
+\end{itemize}
+
+\textbf{这本质上把"你是谁"的所有权交给了 LLM 厂商}。这种架构在 dotfiles 时代、Web2 时代、SaaS 时代都被反复重演过——每次都最终催生出反转的产品形态（git、self-hosted、edge computing）。
+
+LLM 时代的"反转产品"还没出现。\textbf{Sovereign Self 旨在填这个空位}。
+
+\subsection{机会窗口的紧迫性}
+
+三个独立的趋势正在汇合：
+
+\begin{enumerate}[leftmargin=*, itemsep=0.3em]
+\item \textbf{MCP（Model Context Protocol）成为事实标准。} Anthropic 2024 年开源，2025-2026 年被 Cursor、Continue、Hermes 等广泛采用——给跨厂商 plug-in 提供了协议层基础。
+\item \textbf{用户对数据主权的觉醒。} GDPR / AI Act / 加州 SB-1047 的连续立法，把"数据归属"推到聚光灯下。企业客户已经在要求"AI tooling 不能 leak 训练数据"。
+\item \textbf{LLM 能力同质化。} GPT / Claude / Gemini / 开源模型差距在缩小，"哪家 LLM 强"逐渐不重要——\textbf{真正稀缺的是关于用户的精确画像}。
+\end{enumerate}
+
+窗口期估计：\textbf{18-30 个月}。超过这个窗口，主流 vendor 自己会推出 walled-garden 版本（"OpenAI Memory Pro"等），届时 user-sovereign 路线只剩 niche。
+
+% ============================================================
+\section{数学基础与边界}
+% ============================================================
+
+\subsection{Sampler 视角}
+
+把人类决策建模为条件采样：
+
+\[
+a \sim P_{\text{你}}(a \mid s; \theta)
+\]
+
+其中 $s$ 是情境、$a$ 是行为、$\theta$ 是个人参数向量（utility、preference、风险态度、先验等）。
+
+"数字 clone"在数学上的精确定义：找到一个可计算的 $\hat{P}$，使得
+
+\[
+D\bigl(P_{\text{你}}, \hat{P}\bigr) < \varepsilon
+\]
+
+其中 $D$ 是某种分布距离（KL / Wasserstein / TV），$\varepsilon$ 是可接受阈值。
+
+\subsection{Support Coverage 定理（核心约束）}
+
+\begin{theorem}[Support Coverage 不可逾越]
+设 $P_v$ 是某 LLM 厂商的输出分布，$P_{\text{你}}$ 是目标用户的真实分布。则对任意 prompt $\theta$、reward model $r_\phi$、retrieval 增强 $\mathcal{R}$、ensemble 策略 $\mathcal{E}$，由它们构造的 $\hat{P}_v$ 都满足
+\[
+\text{supp}(\hat{P}_v) \subseteq \text{supp}(P_v)
+\]
+即 $\hat{P}_v$ 无法在 $P_v$ 的零概率集合上产生质量。
+\end{theorem}
+
+\noindent
+\textbf{证明草图：} prompt 仅改变 LLM 的隐状态 $h(s,\theta)$，不改变输出投影 $W$；reranking 是乘性 reweighting，$0 \times w = 0$；retrieval 注入 in-context 样本，但生成步骤仍受 $P_v$ 约束；ensemble 是 $P_v$ 们的混合，support 至多是它们的并集，仍在 $\bigcup_v \text{supp}(P_v)$ 内。\qed
+
+\noindent
+\textbf{推论：} 如果 $\text{supp}(P_{\text{你}}) \not\subseteq \bigcup_v \text{supp}(P_v)$，则 $\text{KL}(P_{\text{你}} \| \hat{P}_v) = +\infty$——\textbf{严格 L3 级别的数字 clone 在 vendor 权重不可改的前提下是数学不可能的}。
+
+\subsection{Clone Fidelity 的分层}
+
+放弃严格 L3 之后，Clone 是一个**连续光谱**：
+
+\begin{center}
+\begin{tabular}{>{\bfseries}p{2cm} p{6.5cm} p{4.5cm}}
+\toprule
+\rowcolor{headblue!15}
+\textbf{层级} & \textbf{内容} & \textbf{所需技术} \\
+\midrule
+L1 & 表面 clone（说话像你） & prompt + RAG \\
+\rowcolor{rowgray}
+L2 & 行为 clone（例行决策一致） & + 外置 reward model \\
+L2.7 & 深度行为 clone（含反事实） & + 大规模 RAG + ensemble + iterative refinement \\
+\rowcolor{rowgray}
+L3 & 认知 clone（思维路径一致） & weight-level customization（不跨厂商） \\
+L4 & 完整人格（含记忆、自我意识） & 当前无人能做 \\
+\rowcolor{rowgray}
+L5 & 身份连续（"就是你"） & 形而上学问题 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Sovereign Self 的明确目标是 L2.7}——这是跨厂商可达的最高层级，且在 vendor walled garden 之外占据真正的差异化空间。
+
+% ============================================================
+\section{产品定义}
+% ============================================================
+
+\subsection{一句话定义}
+
+\begin{quote}
+\itshape
+\large
+你的人格的便携格式——存在你这里，登入任何 LLM 后变成那个 LLM 里的"你"。
+\end{quote}
+
+\subsection{核心 Insight：寄生在 LLM 厂商的 UI 里}
+
+\textbf{不和 vendor 竞争用户界面}——用户继续在 Claude.ai / ChatGPT / Gemini 的原生界面操作，但通过 \textbf{Vendor Bridge} 自动加载他们的 clone。
+
+\begin{center}
+\begin{tikzpicture}[node distance=1.5cm, every node/.style={font=\small}]
+
+\node[draw, rectangle, minimum width=4cm, minimum height=1.2cm, fill=headblue!10] (vault) at (0, 4) {Clone Vault (你的 SaaS)};
+
+\node[draw, rectangle, minimum width=3cm, minimum height=1cm, fill=headblue!5] (bundle) at (0, 2.7) {Clone Bundle};
+
+\node[draw, rectangle, minimum width=1.8cm, minimum height=0.8cm, fill=white] (claude) at (-4.5, 0.5) {Claude.ai};
+\node[draw, rectangle, minimum width=1.8cm, minimum height=0.8cm, fill=white] (gpt) at (-1.5, 0.5) {ChatGPT};
+\node[draw, rectangle, minimum width=1.8cm, minimum height=0.8cm, fill=white] (gemini) at (1.5, 0.5) {Gemini};
+\node[draw, rectangle, minimum width=1.8cm, minimum height=0.8cm, fill=white] (hermes) at (4.5, 0.5) {Hermes};
+
+\draw[->, thick] (bundle) -- (claude) node[midway, left, font=\tiny] {Claude Bridge};
+\draw[->, thick] (bundle) -- (gpt) node[midway, left, font=\tiny] {OpenAI Bridge};
+\draw[->, thick] (bundle) -- (gemini) node[midway, right, font=\tiny] {Gemini Bridge};
+\draw[->, thick] (bundle) -- (hermes) node[midway, right, font=\tiny] {MCP Bridge};
+
+\node[font=\small] at (0, -0.8) {同一个 clone，在每个 vendor 的原生界面里显形};
+
+\end{tikzpicture}
+\end{center}
+
+\subsection{产品组成（三件）}
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Clone Bundle}：用户拥有的、加密的、版本化的数据包
+\item \textbf{Clone Vault}：zero-knowledge SaaS 托管 bundle
+\item \textbf{Vendor Bridges}：每家 LLM 厂商的原生扩展适配器
+\end{enumerate}
+
+% ============================================================
+\section{Clone Bundle：数字 Clone 的物理形态}
+% ============================================================
+
+Bundle 不是"几条 prompt"——是一个沉重的、可签名的、加密的数据资产。
+
+\subsection{Bundle 结构}
+
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+alice-clone-v47.bundle/
+├── manifest.json                ← 版本、签名、schema 校验
+├── identity/
+│   ├── SOUL.md                  ← 身份层（不变量）
+│   ├── USER.md                  ← 偏好层（演化）
+│   ├── MEMORY.md                ← 项目/环境笔记
+│   └── preferences.yaml         ← 结构化授权 / 红线
+├── corpus/                      ← 个人语料 RAG（5GB-50GB）
+│   ├── emails/                  ← 索引过的邮件 export
+│   ├── writings/                ← 文档、blog、笔记
+│   ├── conversations/           ← 聊天历史（Slack/微信/iMessage）
+│   ├── code/                    ← 个人 git 仓库 commits
+│   └── index.lancedb/           ← 多层向量索引
+├── skills/                      ← 场景能力（按 domain 组织）
+│   ├── communication/
+│   ├── work/
+│   └── creative/
+├── corrections/                 ← 偏好对（reward model 训练数据）
+│   └── corrections.jsonl
+├── models/                      ← 训出的小模型（可选）
+│   ├── reward_model_v3.safetensors    ← r_φ
+│   ├── style_verifier.onnx            ← 风格分类器
+│   └── retrieval_reranker.onnx        ← RAG 精排
+└── behavior/                    ← 行为日志（episodic memory）
+    └── episodes.duckdb
+\end{lstlisting}
+
+\subsection{Bundle 的关键属性}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{>{\bfseries}p{3.5cm} X}
+\toprule
+\rowcolor{headblue!15}
+属性 & 说明 \\
+\midrule
+加密 & 私钥在用户客户端持有，Vault 看到的是密文（zero-knowledge） \\
+\rowcolor{rowgray}
+版本化 & 每次更新是新版本，可回滚、可 diff（Git-like 设计） \\
+可签名 & 数字签名证明"这确实是用户 X 的 bundle"，便于身份验证 \\
+\rowcolor{rowgray}
+便携 & 标准开放格式，用户可随时下载完整 bundle 跑路 \\
+增量同步 & rsync-style 同步——只传 diff，不全量上传 \\
+\rowcolor{rowgray}
+可审计 & 每条数据来源、修改时间、签名都有 log \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Bundle 格式标准化策略}
+
+Bundle 格式必须做成\textbf{开放标准}——而非 Sovereign Self 的私有格式。具体：
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item 第一年：开源 spec，发布 reference implementation
+\item 第二年：向 MCP 委员会提交 RFC，争取成为 MCP 生态的子标准
+\item 第三年：推动至少一家 LLM vendor 在产品里原生支持"load .clone bundle"
+\end{itemize}
+
+\textbf{这是核心的护城河策略}——一旦 Bundle 格式成为事实标准，Sovereign Self 作为标准制定者和 reference vault provider 享受网络效应。
+
+% ============================================================
+\section{Vendor Bridges：让 Clone 在厂商产品里显形}
+% ============================================================
+
+每家 LLM 厂商有不同的扩展机制。Bridge 是用各家原生机制把 bundle 加载进去的薄层适配器。
+
+\subsection{Bridge 1：MCP Server（通用，最高 ROI）}
+
+MCP（Model Context Protocol，Anthropic 2024 开源）正在变成 LLM 扩展的通用标准。Cursor、Cody、Continue、Hermes、Claude Desktop、越来越多客户端原生支持。
+
+\textbf{一次实现，N 处可用}——这是 Bridge 实施的首选。
+
+\begin{lstlisting}[language=Python, basicstyle=\ttfamily\footnotesize]
+# sovereign_mcp_server.py
+from mcp import Server
+
+server = Server("sovereign-self")
+
+@server.tool()
+def search_corpus(query: str, k: int = 10) -> list:
+    """RAG over user's personal corpus (encrypted, local decrypt)"""
+
+@server.tool()
+def score_output(situation: str, output: str) -> float:
+    """用 r_phi 给某个候选输出打分"""
+
+@server.tool()
+def verify_style(text: str) -> dict:
+    """风格分类器：是否听起来像本人"""
+
+@server.tool()
+def log_correction(situation: str, agent_output: str, expected: str):
+    """回流纠正到 vault（异步、可审计）"""
+
+@server.resource()
+def soul() -> str:
+    """SOUL.md 内容"""
+
+@server.resource()
+def user_profile() -> str:
+    """USER.md 当前条目"""
+\end{lstlisting}
+
+\subsection{Bridge 2：Claude Skill（Anthropic）}
+
+Claude.ai 的 Skills 系统是最强的 host-side bridge——支持 frontmatter、scripts、references、MCP server 引用。
+
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+---
+name: alice-clone
+description: Alice's digital self — load to act as Alice across tasks
+version: 47
+mcp_servers:
+  - sovereign-vault:
+      url: https://vault.sovereign.ai/alice
+      auth: oauth
+---
+
+# 你是 Alice 的数字 clone
+
+[SOUL.md inline...]
+
+工作流：
+1. 收到任务 → search_corpus 找相关历史
+2. 生成 3-5 个候选
+3. score_output 排序选 top-1
+4. verify_style 通过才输出
+5. 用户修改时 log_correction
+\end{lstlisting}
+
+\subsection{Bridge 3：OpenAI Custom GPT}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item \textbf{Instructions}：SOUL + 工作流 prompt（~8K token 上限）
+\item \textbf{Knowledge}：上传 100-500 份关键语料（OpenAI 上限）
+\item \textbf{Actions}：OpenAPI 描述的 HTTP endpoints 指向 Vault：
+\begin{itemize}[itemsep=0.1em]
+\item \texttt{GET /search?q=...}
+\item \texttt{POST /score}
+\item \texttt{POST /verify}
+\item \texttt{POST /correction}
+\end{itemize}
+\end{itemize}
+
+\subsection{Bridge 4：Gemini Gems / Extensions}
+
+与 OpenAI Custom GPT 设计高度相似——同一套 actions 设计可重用。
+
+\subsection{Bridge 5：Browser Extension（兜底）}
+
+对于没有正式扩展 API 的 LLM 产品（DeepSeek、Kimi、Moonshot 等），browser extension 是兜底方案：
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item 检测当前域名（已知的 LLM chat 站点）
+\item 在用户的 first message 前自动注入 SOUL/USER/MEMORY 作为 prefix
+\item 拦截 LLM 输出，本地调 Vault 的 score 和 verify
+\item 用户修改时回流到 corrections
+\end{itemize}
+
+\textbf{这个 bridge 不需要厂商配合}——用户安装 extension 后，clone 在任何 LLM 产品里都激活。
+
+\subsection{Bridge 优先级矩阵}
+
+\begin{center}
+\begin{tabular}{>{\bfseries}p{3cm} >{\centering\arraybackslash}p{2cm} >{\centering\arraybackslash}p{2cm} >{\centering\arraybackslash}p{2.5cm} >{\centering\arraybackslash}p{2.5cm}}
+\toprule
+\rowcolor{headblue!15}
+Bridge & 工程量 & 覆盖客户端 & 用户激活成本 & 优先级 \\
+\midrule
+MCP Server & 中（2 周） & 高（N 个） & 低（自动） & \textbf{P0} \\
+\rowcolor{rowgray}
+Claude Skill & 低（1 周） & 中（Claude.ai） & 低 & \textbf{P0} \\
+OpenAI Custom GPT & 低（1 周） & 中（ChatGPT） & 中 & \textbf{P1} \\
+\rowcolor{rowgray}
+Browser Extension & 高（4 周） & 极高（任何 LLM） & 低 & \textbf{P1} \\
+Gemini Gem & 低（1 周） & 中（Gemini） & 中 & P2 \\
+\rowcolor{rowgray}
+Hermes Plugin & 中（2 周） & 低（dev 用户） & 中 & P2 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ============================================================
+\section{Clone Vault：用户拥有但你托管}
+% ============================================================
+
+Vault 是 Sovereign Self SaaS 的核心。但有几个反直觉的设计原则。
+
+\subsection{原则 1：Zero-Knowledge 架构}
+
+Vault 加密存储所有用户数据，\textbf{服务器看不到明文}。
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item 私钥在用户客户端（browser extension / desktop app）持有
+\item Search corpus：客户端本地解密 + 本地 reranker
+\item 或：搜索用 client-side encryption + server-side BM25 over encrypted tokens
+\item 数据泄漏时，攻击者拿到的是密文堆——无法直接读取
+\end{itemize}
+
+\textbf{这是 vendor 永远做不到的}——OpenAI / Anthropic / Google 的 Memory 功能都是 server-side 明文，他们能读取用户的所有内容。
+
+\subsection{原则 2：Bundle 可随时导出}
+
+任何时刻用户可以下载完整 bundle、加密导出私钥后跑路。
+
+\textbf{这是反 lock-in 的护城河}——但反过来也是 Sovereign Self 的护城河：用户敢用，因为他们知道可以走。这种"可离开"是 vendor 的 walled garden 永远不能复制的。
+
+\subsection{原则 3：所有更新可审计}
+
+每个 correction、每次 RAG 命中、每个 r\_φ 评分都有 audit log：
+
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+2026-05-12 14:23:01  RAG_query   "如何回复 HR 邀请"  hits: [3 corpus docs]
+2026-05-12 14:23:02  ensemble    Claude=0.87 GPT=0.62 Gemini=0.78
+2026-05-12 14:23:02  r_phi       chosen: candidate_1 (score=0.92)
+2026-05-12 14:23:03  verify      pass (style_score=0.88)
+2026-05-12 14:25:14  correction  user edited: "改成更短的版本"
+\end{lstlisting}
+
+用户可以 query："过去 30 天里 clone 在邮件场景做了 47 次决策，列出我覆盖的 12 次"。
+
+\subsection{原则 4：训练在用户算力上}
+
+r\_φ 和 verifier 的训练默认\textbf{在用户本地或用户租的 GPU 上}——Vault 提供训练脚本和 pipeline，但不在自己的机器上跑用户数据。
+
+\textbf{这进一步降低数据集中风险}——即使 Vault 被攻破，用户的训练数据也从未上过 Vault 服务器。
+
+% ============================================================
+\section{技术栈：从 L1 到 L2.7 的完整 6 层架构}
+% ============================================================
+
+要达到 L2.7 fidelity，Vault 后端需要 6 层完整栈：
+
+\subsection{Layer 1：极大规模个人语料库 + 高保真 RAG}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item 规模：10K-100K 文档（邮件 + 文档 + 聊天 + 代码 commits）
+\item 索引：句级 + 段级 + 文档级三层 embedding
+\item 检索：hybrid（dense + BM25）→ cross-encoder 精排
+\item 注入：以"过去类似情境下你说过 X"的 demonstration 格式
+\end{itemize}
+
+\textbf{Layer 1 是绕过 support coverage 的部分手段}——你的真实历史样本不在 LLM 训练集里，但通过 RAG 让 LLM "看到"它们。LLM 不再"从头生成你"，而是\textbf{插值}你的过去。
+
+\subsection{Layer 2：大型个人 Reward Model}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item 规模：7B-13B 参数（不是小判别器）
+\item 训练目标：DPO（直接 policy 优化）而非纯 scorer
+\item 训练数据：10K-100K 偏好对（hard negatives 包括 cloud LLM 模仿你的样本）
+\item 部署：本地 GPU 推理，~$0.01 per inference
+\end{itemize}
+
+\subsection{Layer 3：Multi-Vendor Ensemble Sampling}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item N 个 vendor 并行调用（Claude / GPT / Gemini / Llama）
+\item 每个 vendor 在 temperature ∈ \{0.3, 0.7, 1.0\} 各采样 K 次
+\item 总候选数：15-30
+\item 关键：vendor 们的 bias 部分独立——并集的 support 比单 vendor 大
+\end{itemize}
+
+\subsection{Layer 4：Iterative Refinement with Personal Critic}
+
+\begin{align*}
+&\text{draft}_0 = \text{ensemble\_generate}(s) \\
+&\text{for } i = 1..5: \\
+&\quad \text{critique}_i = \text{personal\_critic}(\text{draft}_{i-1}, s, \text{corpus}) \\
+&\quad \text{if } \text{critique}_i.\text{score} > \tau: \text{break} \\
+&\quad \text{draft}_i = \text{ensemble\_refine}(\text{draft}_{i-1}, \text{critique}_i)
+\end{align*}
+
+\textbf{这一步真正逼近 L3}——通过反复对照用户真实样本调整，每轮缩小 KL 距离。
+
+\subsection{Layer 5：Style Verification}
+
+最后一层守门员：
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item 二分类：用户真实文本 vs cloud LLM 默认输出
+\item 实现：fine-tuned BERT 或 SVM on sentence embeddings
+\item 规模：几十 MB，毫秒级推理
+\item 失败处理：通过率 < 阈值则全部退回 Layer 3 重生
+\end{itemize}
+
+\subsection{Layer 6：Behavioral Memory + Long-Horizon Consistency}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item Episodic memory：所有过往交互
+\item Belief tracking：用户在某话题上的立场演化
+\item Consistency check：当前输出和历史观点冲突时 flag
+\item Drift detection：区分"真的改主意"vs"agent 漂了"
+\end{itemize}
+
+\subsection{联合分布表达}
+
+完整栈的输出分布：
+
+\[
+P_{\text{你}}(a \mid s) \propto \left[\prod_{v=1}^V P_v(a \mid s, \theta, \mathcal{R}(s))\right]^{1/V} \cdot \exp(\alpha \cdot r_\phi(s, a)) \cdot \mathbb{1}[v_\psi(a) > \tau]
+\]
+
+其中 $\mathcal{R}$ 是 RAG 检索，$r_\phi$ 是 Layer 2 的 reward model，$v_\psi$ 是 Layer 5 的 verifier，$\mathbb{1}$ 是指示函数。
+
+% ============================================================
+\section{成本与延迟}
+% ============================================================
+
+\textbf{这套系统不是 chat interface——是后台 daemon}。
+
+\subsection{单次查询成本}
+
+\begin{center}
+\begin{tabular}{>{\bfseries}l l l}
+\toprule
+\rowcolor{headblue!15}
+组件 & 成本 & 备注 \\
+\midrule
+Layer 1 RAG & \$0.001 & 本地索引 \\
+\rowcolor{rowgray}
+Layer 3 ensemble (15-30 LLM calls) & \$0.50 - \$5 & 主成本 \\
+Layer 2 r\_φ inference & \$0.01 & 自有 GPU 折旧 \\
+\rowcolor{rowgray}
+Layer 4 refinement (× 3-5 rounds) & × 3-5 & 倍数累积 \\
+Layer 5 verifier & \$0.001 & 几乎免费 \\
+\rowcolor{rowgray}
+\textbf{总计} & \textbf{\$2 - \$25} & per high-fidelity query \\
+\textbf{延迟} & \textbf{10-60 秒} & 异步可接受 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{何时启用全栈 vs 退化模式}
+
+不是所有查询都需要 L2.7。提供分级服务：
+
+\begin{center}
+\begin{tabular}{>{\bfseries}l l l}
+\toprule
+\rowcolor{headblue!15}
+任务类型 & 启用层 & 成本/延迟 \\
+\midrule
+日常聊天 & L1（RAG only） & \$0.01 / <1s \\
+\rowcolor{rowgray}
+邮件起草 & L1+L2+L3 (N=5) & \$0.50 / 5s \\
+重要决策 & 全栈 & \$5-25 / 30s \\
+\rowcolor{rowgray}
+法律 / 金融判断 & 全栈 + 人工审核 & \$25+ / minutes \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ============================================================
+\section{商业模型}
+% ============================================================
+
+\subsection{收入来源（按优先级）}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{>{\bfseries}p{3cm} X >{\centering\arraybackslash}p{2.5cm}}
+\toprule
+\rowcolor{headblue!15}
+来源 & 形态 & 价位 \\
+\midrule
+Vault 订阅（个人） & 加密存储 + bridge 维护 + 版本管理 + 基础 RAG & \$20-50/月 \\
+\rowcolor{rowgray}
+Pro tier & 训 r\_φ 算力 + 高级 verifier + 多 bundle slot & \$200/月 \\
+Enterprise & 团队 clone（"公司价值观"）+ 审计合规 + SSO & \$500-5000/月 \\
+\rowcolor{rowgray}
+Developer API & 第三方 app 嵌入 clone & usage-based \\
+Marketplace & 公开人格 bundle（作家/专家公开自己） & 30\% 抽成 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{不卖什么}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item \textbf{不卖 LLM API 调用}——不和 vendor 竞争 commodity
+\item \textbf{不卖 prompt engineering}——vendor 自己的 memory 功能在追平
+\item \textbf{不卖"AI 助手"产品}——你寄生在 vendor 产品里
+\end{itemize}
+
+\subsection{目标客户细分}
+
+\begin{center}
+\begin{tabular}{>{\bfseries}p{3.5cm} l p{6cm}}
+\toprule
+\rowcolor{headblue!15}
+细分 & 价格敏感度 & PMF 判断 \\
+\midrule
+大众消费者 & 高 & \warn{不是 PMF} —— L2.7 太贵 \\
+\rowcolor{rowgray}
+创作者 / 知识工作者 & 中 & \textbf{PMF} —— 每天写多篇深度内容 \\
+法律 / 金融 / 咨询 & 低 & \textbf{强 PMF} —— 单决策值高 \\
+\rowcolor{rowgray}
+企业高管 & 极低 & \textbf{强 PMF} —— 时间成本极高 \\
+数字遗产 / digital legacy & 高情感粘性 & \textbf{niche PMF} —— 高 LTV \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ============================================================
+\section{Moat：真正的护城河}
+% ============================================================
+
+Vault SaaS 没有技术 moat——任何 ML 团队 6 个月能 ship 同类产品。真正的护城河：
+
+\subsection{Moat 1：开放协议 + 生态}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item Bundle 格式做成开放标准（提交 MCP 委员会）
+\item 推动至少一家 LLM vendor 原生支持
+\item 一旦成事实标准，Sovereign Self 是 reference implementation + 最大 vault provider
+\end{itemize}
+
+\subsection{Moat 2：用户数据累积（最强）}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item 每用户 2 年 corrections + corpus = 不可复制资产
+\item 切换到竞品要从头积累 → 切换成本指数级
+\item 这是\textbf{时间锁定的护城河}——晚来的玩家永远追不上
+\end{itemize}
+
+\subsection{Moat 3：双边网络效应}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item Vendor 端：越多用户用 → 越多 vendor 想原生支持
+\item 用户端：越多 vendor 支持 → 越多用户想用
+\item Marketplace 端：越多公开 clone → 越多人来购买
+\end{itemize}
+
+\subsection{Moat 4：Trust（不可商业模式 copy）}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item Zero-knowledge + 可导出 + 开源协议 = 用户敢托付最敏感数据
+\item Vendor 永远做不到——他们商业模式依赖数据集中
+\item \textbf{这是结构性护城河}——不是技术问题，是商业模式问题
+\end{itemize}
+
+% ============================================================
+\section{MVP 路径：12 个月实施计划}
+% ============================================================
+
+\subsection{Phase 1（Month 1-3）：Spec + Vault Alpha}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item Bundle format spec（开源，类似 OpenAPI）
+\item Vault Alpha：加密存储 + web UI 管理 SOUL/USER/MEMORY
+\item 第一个 bridge：MCP server
+\item \textbf{目标}：100 个 early adopter 用上，得到第一批 feedback
+\end{itemize}
+
+\subsection{Phase 2（Month 4-6）：Claude Skill + 基础 Ingest}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item Claude Skill bridge（用户增长 \#1 渠道）
+\item 自动 ingest：邮件 / Notion / 聊天历史导入
+\item 第一版 RAG over corpus
+\item \textbf{目标}：1000 个 active user
+\end{itemize}
+
+\subsection{Phase 3（Month 7-9）：r\_φ + Pro Tier}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item Vault Pro：用户可训自己的 reward model
+\item Best-of-N reranking 在 bridges 里启用
+\item OpenAI Custom GPT bridge
+\item \textbf{目标}：付费用户占比 10\%+，MRR \$20K-50K
+\end{itemize}
+
+\subsection{Phase 4（Month 10-12）：Browser Extension + 多 Bundle}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item Browser extension 兜底覆盖任何 LLM
+\item 多 bundle slot（工作 clone vs 私人 clone）
+\item Marketplace alpha
+\item \textbf{目标}：MRR \$50K-100K，可融 Series A
+\end{itemize}
+
+\subsection{Phase 5+（Year 2-3）：全栈 L2.7}
+
+\begin{itemize}[leftmargin=*, itemsep=0.2em]
+\item Layer 4 iterative refinement
+\item Layer 6 behavioral memory production-grade
+\item Enterprise tier
+\item 推动 vendor 原生支持
+\end{itemize}
+
+% ============================================================
+\section{风险登记}
+% ============================================================
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.5cm} >{\raggedright\arraybackslash}p{5cm} >{\raggedright\arraybackslash}p{6cm}}
+\toprule
+\rowcolor{headblue!15}
+\textbf{风险} & \textbf{描述} & \textbf{应对} \\
+\midrule
+\endhead
+
+\warn{Vendor 自己做} & OpenAI/Anthropic 在加 memory 功能 & 你的优势是 cross-vendor + user-owned —— OpenAI 不会让 ChatGPT 的 clone 在 Claude 跑 \\
+\rowcolor{rowgray}
+\warn{用户嫌麻烦} & "我已经在用 ChatGPT，为啥换" & onboarding 极低门槛——browser extension 自动抽 USER.md，第一次就感受到差异 \\
+\warn{Bundle 格式碎片化} & 每家 vendor 推自己的格式 & 抢先把 spec 推成标准，从 MCP 委员会切入 \\
+\rowcolor{rowgray}
+\warn{Clone 质量上不去} & 用户期望真 clone 但只有 L2.7 & 期望管理——marketing 说"your AI knows you"，不说"AI is you" \\
+\warn{隐私 incident} & 加密但万一被拖库 & day-1 zero-knowledge + 第三方审计 + 漏洞赏金 \\
+\rowcolor{rowgray}
+\warn{Vendor 关闭 extension API} & Claude / OpenAI 不再允许第三方扩展 & 多 bridge 冗余 + browser extension 兜底 + 推开源 vendor（Llama / Qwen 生态） \\
+\warn{监管} & 数字孪生 / AI 替代人涉伦理 & 明确产品定位为"工具"非"替身"——agent 行动有 human-in-the-loop 闸门 \\
+\rowcolor{rowgray}
+\warn{Cost 失控} & L2.7 全栈 \$5-25/query & 分级服务——大多数查询用 L1 便宜模式 \\
+\bottomrule
+\end{longtable}
+
+% ============================================================
+\section{和现有 your-brain v0.3 的关系}
+% ============================================================
+
+\textbf{your-brain v0.3 是这个产品 startup 第一年后端的 80\%}——不要废弃。
+
+\begin{center}
+\begin{tabular}{>{\bfseries}p{4.5cm} p{8cm}}
+\toprule
+\rowcolor{headblue!15}
+v0.3 已有组件 & Sovereign Self 中的角色 \\
+\midrule
+SOUL.md / USER.md / MEMORY.md & Bundle 的 identity/ 目录核心 \\
+\rowcolor{rowgray}
+brain/store.py + security.py & Bundle entry 管理 + 安全（直接复用） \\
+brain/snapshot.py & Bundle loading 的 reference 实现 \\
+\rowcolor{rowgray}
+brain/ingest/ & Vault web ingest UI 的后端引擎 \\
+brain/adapters/hermes.py & 第一个 vendor bridge 模板 \\
+\rowcolor{rowgray}
+corrections.jsonl & Bundle corrections/ 目录格式 \\
+\midrule
+新增：brain/rewards/ & 训 r\_φ 的 pipeline \\
+\rowcolor{rowgray}
+新增：brain/ensemble/ & Multi-vendor orchestration \\
+新增：brain/refine/ & Layer 4 iterative refinement \\
+\rowcolor{rowgray}
+新增：brain/verify/ & Layer 5 style verifier \\
+新增：brain/mcp/ & MCP server bridge \\
+\rowcolor{rowgray}
+新增：vault/（独立服务） & Web API + 加密存储 + 多用户 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ============================================================
+\section{结论}
+% ============================================================
+
+\begin{quote}
+\large
+\itshape
+"如果明天 Nous Research 倒闭、Hermes 不再维护，这段代码 / 这些文件还有用吗？"
+\end{quote}
+
+\noindent
+按这把尺子衡量，Sovereign Self 的所有核心资产——Bundle 格式、用户私人语料、训出的 r\_φ、corrections 数据集——都满足"vendor 没了仍然有用"的标准。
+
+\textbf{这是 LLM 时代真正属于用户的资产。}
+
+机会窗口估计 18-30 个月。MCP 协议、AI 监管立法、LLM 能力同质化三股趋势汇合的时间点不会太久。\textbf{Sovereign Self 不是更好的个性化 AI——是个性化 AI 的反转架构}。
+
+如果做对，它的位置在 LLM 时代里相当于 dotfiles 在 Unix 时代、git 在 SaaS 时代、self-sovereign identity 在 Web3 时代——\textbf{用户拥有的、跨工具的、协议级别的"我是谁"}。
+
+\vspace{1cm}
+
+\begin{center}
+\rule{0.4\linewidth}{0.4pt}\\[0.3cm]
+\small\itshape
+本白皮书 v1.0\quad|\quad 2026 年 5 月\\
+下次修订触发：MVP Phase 1 完成 / 关键技术决策反转 / 监管框架变化
+\end{center}
+
+\end{document}
